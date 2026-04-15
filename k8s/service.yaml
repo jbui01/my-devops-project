@@ -1,0 +1,15 @@
+apiVersion: v1 
+kind: Service 
+metadata: 
+  name: my-devops-app-service 
+spec: 
+# LoadBalancer = create an AWS ALB to handle internet traffic 
+  type: LoadBalancer 
+  selector: 
+    app: my-devops-app 
+# route traffic to pods with this label 
+  ports: 
+    - port: 80 
+# internet hits port 80 
+      targetPort: 3000 
+# forwards to our app on port 3000

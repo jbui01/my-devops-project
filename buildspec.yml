@@ -1,0 +1,36 @@
+version: 0.2 
+# Environment variables CodeBuild will provide 
+
+env: 
+  variables: 
+    AWS_DEFAULT_REGION: us-east-1 
+    IMAGE_REPO_NAME: my-devops-app 
+
+phases: 
+  pre_build: 
+    commands:
+      - echo Logging into ECR... 
+              # Get the ECR login token and use it with docker login 
+      - aws ecr get-login-password --region $AWS_DEFAULT_REGION | docker login --username AWS --password-stdin $AWS_ACCOUNT_ID.dkr.ecr.$AWS_DEFAULT_REGION.amazonaws.com 
+              # Use the first 8 chars of the git commit as the image tag 
+      - COMMIT_HASH=$(echo $CODEBUILD_RESOLVED_SOURCE_VERSION | cut -c 1-8) 
+      - IMAGE_TAG=$COMMIT_HASH 
+      - echo Image tag will be $IMAGE_TAG 
+  build: 
+    commands: 
+      - echo Building Docker image... 
+      - docker build -t $IMAGE_REPO_NAME:$IMAGE_TAG . 
+      - docker tag $IMAGE_REPO_NAME:$IMAGE_TAG $AWS_ACCOUNT_ID.dkr.ecr.$AWS_DEFAULT_REGION.amazonaws.com/$IMAGE_REPO_NAME:$IMAGE_TAG 
+      - docker tag $IMAGE_REPO_NAME:$IMAGE_TAG $AWS_ACCOUNT_ID.dkr.ecr.$AWS_DEFAULT_REGION.amazonaws.com/$IMAGE_REPO_NAME:latest 
+  post_build: 
+    commands: 
+      - echo Pushing image to ECR... 
+      - docker push $AWS_ACCOUNT_ID.dkr.ecr.$AWS_DEFAULT_REGION.amazonaws.com/$IMAGE_REPO_NAME:$IMAGE_TAG 
+      - docker push $AWS_ACCOUNT_ID.dkr.ecr.$AWS_DEFAULT_REGION.amazonaws.com/$IMAGE_REPO_NAME:latest 
+      # Update the k8s manifest with the real image address 
+      - sed -i "s|IMAGE_URI|$AWS_ACCOUNT_ID.dkr.ecr.$AWS_DEFAULT_REGION.amazonaws.com/$IMAGE_REPO_NAME:$IMAGE_TAG|g" k8s/deployment.yaml 
+      - echo Deploying to EKS... 
+      - aws eks update-kubeconfig --name my-devops-cluster --region $AWS_DEFAULT_REGION 
+      - kubectl apply -f k8s/ 
+      - kubectl rollout status deployment/my-devops-app 
+      - echo Deploy complete!
